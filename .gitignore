@@ -1,0 +1,14 @@
+# Salida de compilación de Maven
+target/
+
+# Archivos de IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Sistema operativo
+Thumbs.db
+.DS_Store

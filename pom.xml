@@ -50,6 +50,12 @@
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
 
+        <!-- Starter de validación: permite usar @NotBlank, @PositiveOrZero, etc. y validar con @Valid -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
         <!-- Conector de MySQL: permite a la app conectarse a una base de datos MySQL -->
         <dependency>
             <groupId>com.mysql</groupId>

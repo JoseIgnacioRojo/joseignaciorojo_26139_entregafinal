@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<!-- Frontend de la API de artículos. Spring Boot lo sirve solo desde src/main/resources/static en http://localhost:8080/ -->
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Inventario de Artículos</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+    <link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+
+<!-- ======================= Encabezado ======================= -->
+<header class="encabezado">
+    <div class="contenedor encabezado__fila">
+        <div class="marca">
+            <span class="marca__logo" aria-hidden="true">📦</span>
+            <div>
+                <h1 class="marca__titulo">Inventario</h1>
+                <p class="marca__sub">Gestión de artículos · Back-End Java</p>
+            </div>
+        </div>
+        <div class="encabezado__acciones">
+            <button id="btnTema" class="btn btn--icono" type="button" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">🌙</button>
+            <button id="btnNuevo" class="btn btn--primario" type="button">＋ Nuevo artículo</button>
+        </div>
+    </div>
+</header>
+
+<main class="contenedor">
+
+    <!-- Aviso si la API no responde -->
+    <div id="avisoError" class="aviso" hidden></div>
+
+    <!-- ======================= Estadísticas ======================= -->
+    <section class="estadisticas" aria-label="Resumen del inventario">
+        <article class="tarjeta-dato">
+            <span class="tarjeta-dato__etiqueta">Artículos</span>
+            <strong id="estTotal" class="tarjeta-dato__valor">–</strong>
+            <span id="estCategorias" class="tarjeta-dato__detalle"></span>
+        </article>
+        <article class="tarjeta-dato">
+            <span class="tarjeta-dato__etiqueta">Unidades en stock</span>
+            <strong id="estUnidades" class="tarjeta-dato__valor">–</strong>
+            <span id="estPromedio" class="tarjeta-dato__detalle"></span>
+        </article>
+        <article class="tarjeta-dato">
+            <span class="tarjeta-dato__etiqueta">Valor del inventario</span>
+            <strong id="estValor" class="tarjeta-dato__valor">–</strong>
+            <span class="tarjeta-dato__detalle">precio × stock</span>
+        </article>
+        <article class="tarjeta-dato tarjeta-dato--alerta">
+            <span class="tarjeta-dato__etiqueta">Requieren atención</span>
+            <strong id="estAlertas" class="tarjeta-dato__valor">–</strong>
+            <span id="estAlertasDetalle" class="tarjeta-dato__detalle"></span>
+        </article>
+    </section>
+
+    <!-- ======================= Filtros ======================= -->
+    <section class="filtros" aria-label="Filtros de búsqueda">
+        <label class="campo campo--buscar">
+            <span class="sr-only">Buscar por nombre</span>
+            <input id="fNombre" type="search" placeholder="🔍  Buscar por nombre…" autocomplete="off">
+        </label>
+        <label class="campo">
+            <span class="campo__etiqueta">Categoría</span>
+            <select id="fCategoria">
+                <option value="">Todas</option>
+            </select>
+        </label>
+        <label class="campo campo--precio">
+            <span class="campo__etiqueta">Precio desde</span>
+            <input id="fMin" type="number" min="0" step="any" placeholder="0">
+        </label>
+        <label class="campo campo--precio">
+            <span class="campo__etiqueta">Precio hasta</span>
+            <input id="fMax" type="number" min="0" step="any" placeholder="Sin límite">
+        </label>
+        <label class="campo">
+            <span class="campo__etiqueta">Ordenar por</span>
+            <select id="fOrden">
+                <option value="nombre,asc">Nombre (A-Z)</option>
+                <option value="nombre,desc">Nombre (Z-A)</option>
+                <option value="precio,asc">Precio: menor a mayor</option>
+                <option value="precio,desc">Precio: mayor a menor</option>
+                <option value="stock,asc">Stock: menor a mayor</option>
+                <option value="fechaCreacion,desc">Más recientes</option>
+            </select>
+        </label>
+        <label class="interruptor">
+            <input id="fConStock" type="checkbox">
+            <span>Solo con stock</span>
+        </label>
+        <div class="filtros__acciones">
+            <button id="btnLimpiar" class="btn btn--fantasma" type="button">Limpiar</button>
+            <div class="segmentado" role="group" aria-label="Vista">
+                <button id="vistaGrilla" class="segmentado__op activo" type="button" title="Vista en tarjetas">▦</button>
+                <button id="vistaTabla" class="segmentado__op" type="button" title="Vista en tabla">☰</button>
+            </div>
+        </div>
+    </section>
+
+    <p id="resumenResultados" class="resumen" aria-live="polite"></p>
+
+    <!-- ======================= Listado ======================= -->
+    <section id="listado" class="grilla" aria-label="Artículos"></section>
+
+    <div id="vacio" class="vacio" hidden>
+        <span class="vacio__icono" aria-hidden="true">🗂️</span>
+        <p>No hay artículos que coincidan con la búsqueda.</p>
+        <button class="btn btn--fantasma" type="button" data-accion="limpiar">Limpiar filtros</button>
+    </div>
+</main>
+
+<footer class="pie contenedor">
+    API REST: <code>/api/articulos</code> · Spring Boot + JPA + MySQL
+</footer>
+
+<!-- ======================= Modal de alta / edición ======================= -->
+<dialog id="modalArticulo" class="modal">
+    <form id="formArticulo" class="modal__cuerpo" novalidate>
+        <header class="modal__encabezado">
+            <h2 id="modalTitulo">Nuevo artículo</h2>
+            <button class="btn btn--icono" type="button" data-cerrar aria-label="Cerrar">✕</button>
+        </header>
+
+        <div class="form-grilla">
+            <div class="vista-previa" id="vistaPrevia" aria-hidden="true"></div>
+
+            <div class="form-campos">
+                <input type="hidden" name="id">
+                <label class="campo">
+                    <span class="campo__etiqueta">Nombre *</span>
+                    <input name="nombre" type="text" maxlength="200" required>
+                    <small class="campo__error" data-error="nombre"></small>
+                </label>
+                <div class="fila-2">
+                    <label class="campo">
+                        <span class="campo__etiqueta">Precio *</span>
+                        <input name="precio" type="number" min="0" step="0.01" required>
+                        <small class="campo__error" data-error="precio"></small>
+                    </label>
+                    <label class="campo">
+                        <span class="campo__etiqueta">Stock</span>
+                        <input name="stock" type="number" min="0" step="1" value="0">
+                        <small class="campo__error" data-error="stock"></small>
+                    </label>
+                </div>
+                <label class="campo">
+                    <span class="campo__etiqueta">Categoría</span>
+                    <input name="categoria" type="text" maxlength="100" list="listaCategorias" placeholder="Ej.: Computación">
+                    <datalist id="listaCategorias"></datalist>
+                    <small class="campo__error" data-error="categoria"></small>
+                </label>
+                <label class="campo">
+                    <span class="campo__etiqueta">URL de la imagen</span>
+                    <input name="imagen" type="text" maxlength="500" placeholder="https://…">
+                    <small class="campo__error" data-error="imagen"></small>
+                </label>
+            </div>
+        </div>
+
+        <label class="campo">
+            <span class="campo__etiqueta">Descripción</span>
+            <textarea name="descripcion" rows="3" maxlength="200"></textarea>
+            <small class="campo__error" data-error="descripcion"></small>
+        </label>
+
+        <footer class="modal__pie">
+            <button class="btn btn--fantasma" type="button" data-cerrar>Cancelar</button>
+            <button id="btnGuardar" class="btn btn--primario" type="submit">Guardar</button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- ======================= Modal de movimiento de stock ======================= -->
+<dialog id="modalStock" class="modal modal--chico">
+    <form id="formStock" class="modal__cuerpo" novalidate>
+        <header class="modal__encabezado">
+            <h2>Movimiento de stock</h2>
+            <button class="btn btn--icono" type="button" data-cerrar aria-label="Cerrar">✕</button>
+        </header>
+        <p id="stockArticulo" class="texto-suave"></p>
+        <div class="segmentado segmentado--ancho" role="group" aria-label="Tipo de movimiento">
+            <button type="button" class="segmentado__op activo" data-tipo="ingreso">＋ Ingreso</button>
+            <button type="button" class="segmentado__op" data-tipo="salida">－ Salida</button>
+        </div>
+        <label class="campo">
+            <span class="campo__etiqueta">Cantidad</span>
+            <input name="cantidad" type="number" min="1" step="1" value="1" required>
+        </label>
+        <p id="stockResultado" class="texto-suave"></p>
+        <footer class="modal__pie">
+            <button class="btn btn--fantasma" type="button" data-cerrar>Cancelar</button>
+            <button class="btn btn--primario" type="submit">Confirmar</button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- ======================= Confirmación de borrado ======================= -->
+<dialog id="modalBorrar" class="modal modal--chico">
+    <form method="dialog" class="modal__cuerpo">
+        <header class="modal__encabezado">
+            <h2>¿Eliminar artículo?</h2>
+        </header>
+        <p id="borrarTexto"></p>
+        <footer class="modal__pie">
+            <button class="btn btn--fantasma" value="cancelar">Cancelar</button>
+            <button class="btn btn--peligro" value="confirmar">Eliminar</button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- Contenedor de notificaciones -->
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

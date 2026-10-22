@@ -2,8 +2,14 @@ package com.ejemplo.articulos.controller; // Paquete donde se define el controla
 
 // Importamos la entidad Articulo para usarla como tipo de dato en las respuestas
 import com.ejemplo.articulos.model.Articulo;
+// Importamos el DTO con el resumen del inventario
+import com.ejemplo.articulos.dto.EstadisticasDTO;
 // Importamos la interfaz de servicio que contiene la lógica de negocio
 import com.ejemplo.articulos.service.ArticuloService;
+// Importamos @Valid para que Spring revise las anotaciones de validación de la entidad
+import jakarta.validation.Valid;
+// Importamos HttpStatus para indicar códigos HTTP explícitos (ej.: 201 Created)
+import org.springframework.http.HttpStatus;
 // Importamos ResponseEntity para construir respuestas HTTP más expresivas
 import org.springframework.http.ResponseEntity;
 // Importamos anotaciones de Spring MVC para mapear rutas y parámetros
@@ -14,6 +20,7 @@ import java.util.List; // Usamos List para devolver colecciones de artículos
 /**
  * Controlador REST que expone endpoints para gestionar Articulos.
  * Recibe las solicitudes HTTP y delega la lógica en la capa de servicio.
+ * Los errores (404, 400, 409) los resuelve ManejadorGlobalDeErrores.
  */
 @CrossOrigin(origins = "*") // Permite solicitudes desde cualquier origen (útil para pruebas con frontends locales)
 @RestController // Indica que esta clase es un controlador REST (retorna JSON por defecto)
@@ -58,25 +65,22 @@ public class ArticuloController { // Declaración de la clase pública del contr
     /**
      * Endpoint POST para crear un nuevo artículo.
      * URL: POST /api/articulos
+     * Si los datos no son válidos responde 400 con el detalle por campo.
      */
     @PostMapping // Indica que este método responde a solicitudes HTTP POST en la ruta base
-    public Articulo crear(@RequestBody Articulo articulo) { // @RequestBody indica que el JSON del cuerpo se mapea a un Articulo
+    @ResponseStatus(HttpStatus.CREATED) // Un alta exitosa devuelve 201 Created
+    public Articulo crear(@Valid @RequestBody Articulo articulo) { // @Valid dispara las validaciones de la entidad
         return articuloService.guardarArticulo(articulo); // Delegamos al servicio la lógica de guardado
     } // Fin de crear
 
     /**
      * Endpoint PUT para actualizar un artículo existente por ID.
      * URL: PUT /api/articulos/{id}
+     * Si el ID no existe, el servicio lanza una excepción que se traduce en 404.
      */
     @PutMapping("/{id}") // Ruta que incluye el ID del artículo a actualizar
-    public ResponseEntity<Articulo> actualizar(@PathVariable Long id, @RequestBody Articulo articulo) {
-        // Primero verificamos si el artículo con ese ID existe
-        if (articuloService.obtenerArticuloPorId(id).isEmpty()) { // Si no se encuentra, devolvemos 404
-            return ResponseEntity.notFound().build(); // Construimos la respuesta 404 Not Found
-        }
-        // Si existe, actualizamos los datos usando el servicio
-        Articulo actualizado = articuloService.actualizarArticulo(id, articulo); // Llamamos al servicio para actualizar
-        return ResponseEntity.ok(actualizado); // Devolvemos 200 OK con el artículo actualizado
+    public Articulo actualizar(@PathVariable Long id, @Valid @RequestBody Articulo articulo) {
+        return articuloService.actualizarArticulo(id, articulo); // Delegamos al servicio la actualización
     } // Fin de actualizar
 
     /**
@@ -85,12 +89,7 @@ public class ArticuloController { // Declaración de la clase pública del contr
      */
     @DeleteMapping("/{id}") // Ruta que incluye el ID del artículo a eliminar
     public ResponseEntity<Void> eliminar(@PathVariable Long id) { // Usamos ResponseEntity<Void> porque no devolvemos cuerpo
-        // Verificamos si el artículo existe antes de eliminarlo
-        if (articuloService.obtenerArticuloPorId(id).isEmpty()) { // Si no lo encontramos, devolvemos 404
-            return ResponseEntity.notFound().build(); // Respuesta 404 Not Found
-        }
-        // Si existe, lo eliminamos usando el servicio
-        articuloService.eliminarArticulo(id); // Delegamos al servicio la lógica de borrado
+        articuloService.eliminarArticulo(id); // Delegamos al servicio (lanza 404 si no existe)
         return ResponseEntity.noContent().build(); // Devolvemos 204 No Content indicando que se eliminó correctamente
     } // Fin de eliminar
 
@@ -100,46 +99,58 @@ public class ArticuloController { // Declaración de la clase pública del contr
 
     /**
      * Endpoint GET para buscar artículos aplicando filtros opcionales.
+     * Todos los parámetros se pueden combinar libremente (o no mandar ninguno).
      * URL base: GET /api/articulos/buscar
      *
      * Ejemplos de uso:
      * - /api/articulos/buscar?nombre=mouse
      * - /api/articulos/buscar?minPrecio=1000&maxPrecio=5000
-     * - /api/articulos/buscar?nombre=monitor&minPrecio=20000&maxPrecio=80000
+     * - /api/articulos/buscar?nombre=monitor&minPrecio=20000
+     * - /api/articulos/buscar?categoria=Computación&soloConStock=true&orden=precio,desc
      */
     @GetMapping("/buscar") // Ruta específica para la búsqueda con filtros
     public List<Articulo> buscar(
-            @RequestParam(required = false) String nombre,   // Parámetro de consulta opcional para filtrar por nombre
-            @RequestParam(required = false) Double minPrecio, // Parámetro opcional para precio mínimo
-            @RequestParam(required = false) Double maxPrecio  // Parámetro opcional para precio máximo
+            @RequestParam(required = false) String nombre,       // Texto a buscar en el nombre
+            @RequestParam(required = false) String categoria,    // Categoría exacta
+            @RequestParam(required = false) Double minPrecio,    // Precio mínimo
+            @RequestParam(required = false) Double maxPrecio,    // Precio máximo
+            @RequestParam(required = false) Boolean soloConStock, // true = solo con stock > 0
+            @RequestParam(required = false) String orden         // Ej.: "precio,asc", "nombre,desc"
     ) { // Inicio del método buscar
-
-        // Caso 1: nombre + rango de precios (los tres parámetros presentes)
-        if (nombre != null && minPrecio != null && maxPrecio != null) { // Verificamos que los tres filtros tengan valor
-            return articuloService.buscarPorNombreYPrecioEntre(nombre, minPrecio, maxPrecio); // Llamamos al servicio con ambos filtros
-        }
-
-        // Caso 2: solo nombre presente
-        if (nombre != null && minPrecio == null && maxPrecio == null) { // Solo hay filtro de nombre
-            return articuloService.buscarPorNombre(nombre); // Delegamos al servicio la búsqueda por nombre
-        }
-
-        // Caso 3: solo rango de precios presente (sin nombre)
-        if (nombre == null && minPrecio != null && maxPrecio != null) { // Solo hay rango de precios
-            return articuloService.buscarPorPrecioEntre(minPrecio, maxPrecio); // Llamamos al servicio con el rango
-        }
-
-        // Caso 4: solo precio mínimo presente
-        if (minPrecio != null && maxPrecio == null && nombre == null) { // Solo hay filtro de precio mínimo
-            return articuloService.buscarPorPrecioMinimo(minPrecio); // Llamamos al servicio con el mínimo
-        }
-
-        // Caso 5: solo precio máximo presente
-        if (maxPrecio != null && minPrecio == null && nombre == null) { // Solo hay filtro de precio máximo
-            return articuloService.buscarPorPrecioMaximo(maxPrecio); // Llamamos al servicio con el máximo
-        }
-
-        // Caso 6: si no se pasa ningún parámetro, devolvemos todos los artículos
-        return articuloService.listarArticulos(); // Llamamos al servicio para listar todo
+        // El servicio combina solo los filtros que vinieron con valor
+        return articuloService.buscar(nombre, categoria, minPrecio, maxPrecio, soloConStock, orden);
     } // Fin del método buscar
+
+    // ======================
+    // Endpoints extra
+    // ======================
+
+    /**
+     * Devuelve las categorías distintas cargadas.
+     * URL: GET /api/articulos/categorias
+     */
+    @GetMapping("/categorias") // Ruta fija: Spring la prioriza sobre /{id}
+    public List<String> categorias() {
+        return articuloService.listarCategorias(); // Delegamos al servicio
+    } // Fin de categorias
+
+    /**
+     * Devuelve un resumen del inventario.
+     * URL: GET /api/articulos/estadisticas
+     */
+    @GetMapping("/estadisticas") // Ruta fija: Spring la prioriza sobre /{id}
+    public EstadisticasDTO estadisticas() {
+        return articuloService.obtenerEstadisticas(); // Delegamos al servicio
+    } // Fin de estadisticas
+
+    /**
+     * Suma o resta unidades al stock de un artículo.
+     * URL: PATCH /api/articulos/{id}/stock?cantidad=5   (ingreso de 5 unidades)
+     *      PATCH /api/articulos/{id}/stock?cantidad=-2  (salida de 2 unidades)
+     * Responde 409 si el stock quedaría negativo.
+     */
+    @PatchMapping("/{id}/stock") // PATCH: modificación parcial del recurso
+    public Articulo ajustarStock(@PathVariable Long id, @RequestParam int cantidad) {
+        return articuloService.ajustarStock(id, cantidad); // Delegamos al servicio
+    } // Fin de ajustarStock
 } // Fin de la clase ArticuloController

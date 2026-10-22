@@ -4,6 +4,8 @@ package com.ejemplo.articulos.repository; // Paquete donde se define el reposito
 import com.ejemplo.articulos.model.Articulo;
 // Importamos JpaRepository, interfaz de Spring Data que provee operaciones CRUD genéricas
 import org.springframework.data.jpa.repository.JpaRepository;
+// Importamos JpaSpecificationExecutor, que agrega findAll(Specification, Sort) para combinar filtros opcionales
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 // Importamos la anotación Repository para marcar la interfaz como componente de acceso a datos
 import org.springframework.stereotype.Repository;
 
@@ -11,10 +13,12 @@ import java.util.List; // Importamos la interfaz List para manejar colecciones d
 
 /**
  * Interfaz de repositorio para la entidad Articulo.
- * Extiende JpaRepository para obtener métodos CRUD listos para usar.
+ * Extiende JpaRepository para obtener métodos CRUD listos para usar
+ * y JpaSpecificationExecutor para búsquedas con filtros combinables (ver ArticuloSpecifications).
  */
 @Repository // Indica que esta interfaz es un componente de acceso a datos (DAO/Repository)
-public interface ArticuloRepository extends JpaRepository<Articulo, Long> { // Especifica la entidad y el tipo de su ID
+public interface ArticuloRepository extends JpaRepository<Articulo, Long>, // Especifica la entidad y el tipo de su ID
+        JpaSpecificationExecutor<Articulo> { // Habilita las consultas con Specification
 
     // ==============================
     // Métodos personalizados
